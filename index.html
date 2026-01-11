@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>משחק הזיכרון</title>
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+body {
+    background: radial-gradient(circle at top, #020617, #000);
+    font-family: Arial, sans-serif;
+}
+
+.card { perspective: 1000px; }
+.card-inner {
+    transition: transform .6s;
+    transform-style: preserve-3d;
+}
+.card.flipped .card-inner { transform: rotateY(180deg); }
+
+.card-front, .card-back {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+}
+.card-front {
+    background: #022c22;
+    border: 2px solid #22c55e;
+    font-size: 2rem;
+}
+.card-back {
+    background: #022c22;
+    border: 2px solid #4ade80;
+    transform: rotateY(180deg);
+}
+.card.matched .card-back {
+    background: #064e3b;
+}
+</style>
+</head>
+
+<body class="min-h-screen text-white flex items-center justify-center">
+
+<!-- START -->
+<div id="startScreen" class="text-center">
+    <h1 class="text-4xl text-yellow-400 font-bold mb-6">הרובוט האוסף</h1>
+    <button onclick="startGame()" class="bg-green-500 px-10 py-4 rounded-full text-xl font-bold">
+        ▶ התחל משחק
+    </button>
+</div>
+
+<!-- GAME -->
+<div id="gameScreen" class="hidden w-full max-w-5xl">
+    <div class="flex justify-between mb-6 px-6 text-lg">
+        <div>❤️ חיים: <span id="lives">3</span></div>
+        <div>🏆 מהלכים: <span id="moves">0</span></div>
+    </div>
+
+    <div id="board" class="grid grid-cols-4 gap-5 px-6"></div>
+</div>
+
+<!-- MESSAGE -->
+<div id="message"
+     class="hidden fixed inset-0 bg-black/70 flex items-center justify-center text-center">
+    <div class="bg-slate-900 p-10 rounded-3xl shadow-2xl">
+        <h2 id="messageText" class="text-4xl font-bold text-yellow-400"></h2>
+    </div>
+</div>
+
+<script>
+const WORDS = [
+    { id:1, eng:"Sun", heb:"שמש", emoji:"☀️" },
+    { id:2, eng:"Star", heb:"כוכב", emoji:"⭐" },
+    { id:3, eng:"Snake", heb:"נחש", emoji:"🐍" },
+    { id:4, eng:"Smile", heb:"חיוך", emoji:"😊" },
+    { id:5, eng:"Spoon", heb:"כף", emoji:"🥄" },
+    { id:6, eng:"Spider", heb:"עכביש", emoji:"🕷️" },
+    { id:7, eng:"Shoes", heb:"נעליים", emoji:"👟" },
+    { id:8, eng:"Strawberry", heb:"תות", emoji:"🍓" }
+];
+
+let cards=[], open=[], solved=[];
+let moves=0, lives=3, lock=false;
+
+const board = document.getElementById("board");
+const livesEl = document.getElementById("lives");
+const movesEl = document.getElementById("moves");
+const startScreen = document.getElementById("startScreen");
+const gameScreen = document.getElementById("gameScreen");
+const msg = document.getElementById("message");
+const msgText = document.getElementById("messageText");
+
+function startGame(){
+    startScreen.classList.add("hidden");
+    gameScreen.classList.remove("hidden");
+    initGame();
+}
+
+function initGame(){
+    board.innerHTML="";
+    open=[]; solved=[];
+    moves=0; lives=3;
+    movesEl.textContent=0;
+    livesEl.textContent=3;
+
+    const deck=[];
+    WORDS.forEach(w=>{
+        deck.push({id:w.id,text:w.eng,type:"eng",emoji:w.emoji});
+        deck.push({id:w.id,text:w.heb,type:"heb",emoji:w.emoji});
+    });
+    deck.sort(()=>Math.random()-0.5);
+    cards=deck;
+
+    cards.forEach((c,i)=>{
+        const el=document.createElement("div");
+        el.className="card h-28 relative";
+        el.innerHTML=`
+        <div class="card-inner" id="c-${i}">
+            <div class="card-front">?</div>
+            <div class="card-back">
+                <div class="text-3xl">${c.emoji}</div>
+                <div>${c.text}</div>
+            </div>
+        </div>`;
+        el.onclick=()=>flip(i);
+        board.appendChild(el);
+    });
+}
+
+function flip(i){
+    if(lock||open.includes(i)||solved.includes(cards[i].id))return;
+    document.getElementById(`c-${i}`).parentElement.classList.add("flipped");
+    open.push(i);
+    if(open.length===2){
+        moves++; movesEl.textContent=moves;
+        check();
+    }
+}
+
+function check(){
+    lock=true;
+    const [a,b]=open;
+    const c1=cards[a], c2=cards[b];
+    const e1=document.getElementById(`c-${a}`).parentElement;
+    const e2=document.getElementById(`c-${b}`).parentElement;
+
+    if(c1.id===c2.id && c1.type!==c2.type){
+        solved.push(c1.id);
+        setTimeout(()=>{
+            e1.classList.add("matched");
+            e2.classList.add("matched");
+            open=[]; lock=false;
+            if(solved.length===WORDS.length) win();
+        },400);
+    } else {
+        lives--; livesEl.textContent=lives;
+        setTimeout(()=>{
+            e1.classList.remove("flipped");
+            e2.classList.remove("flipped");
+            open=[]; lock=false;
+            if(lives===0) lose();
+        },700);
+    }
+}
+
+function win(){
+    showMessage("🎉 הצלחת!");
+    setTimeout(resetAll,4000);
+}
+
+function lose(){
+    showMessage("💀 נגמרו החיים");
+    setTimeout(resetAll,3000);
+}
+
+function showMessage(text){
+    msgText.textContent=text;
+    msg.classList.remove("hidden");
+}
+
+function resetAll(){
+    msg.classList.add("hidden");
+    gameScreen.classList.add("hidden");
+    startScreen.classList.remove("hidden");
+}
+</script>
+
+</body>
+</html>
